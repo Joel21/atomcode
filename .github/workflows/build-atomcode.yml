@@ -1,0 +1,57 @@
+name: Compilar AtomCode (Windows)
+
+on:
+  # Permite lanzarlo manualmente cuando sincronices tu fork con el repositorio original
+  workflow_dispatch:
+  # Se ejecuta automáticamente al subir cambios a main
+  push:
+    branches: [ main ]
+  # Opcional: recompila automáticamente cada semana
+  schedule:
+    - cron: '0 4 * * 0'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js (para compilar WebUI)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'webui/package-lock.json'
+
+      - name: Compilar frontend WebUI (webui/dist)
+        working-directory: webui
+        run: |
+          npm ci
+          npm run build
+
+      - name: Instalar Rust 1.88+ (toolchain MSVC estable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Caché de dependencias Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Compilar atomcode y atomcode-daemon en modo release
+        run: cargo build --release -p atomcode -p atomcode-daemon
+
+      - name: Empaquetar binarios
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Copy-Item target/release/atomcode.exe dist/
+          Copy-Item target/release/atomcode-daemon.exe dist/
+
+      - name: Subir artefactos descargables
+        uses: actions/upload-artifact@v5
+        with:
+          name: atomcode-windows-x86_64
+          path: dist/*.exe
+          retention-days: 30
